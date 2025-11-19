@@ -2,13 +2,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, func
 from typing import Optional
+import threading
 from ..db import get_db
 from ..models import Product
 from ..schemas import (
     ProductCreate, ProductUpdate, Product as ProductSchema,
     ProductList, BulkDeleteRequest
 )
-from ..tasks import send_webhooks
+from ..tasks import send_webhooks_task
 
 router = APIRouter(prefix="/api/products", tags=["products"])
 
@@ -87,10 +88,10 @@ def create_product(
     db.commit()
     db.refresh(db_product)
     
-    send_webhooks.delay('product.created', {
+    threading.Thread(target=send_webhooks_task, args=('product.created', {
         'product_id': db_product.id,
         'sku': db_product.sku
-    })
+    }), daemon=True).start()
     
     return {
         "ok": True,
@@ -144,10 +145,10 @@ def update_product(
     db.commit()
     db.refresh(db_product)
     
-    send_webhooks.delay('product.updated', {
+    threading.Thread(target=send_webhooks_task, args=('product.updated', {
         'product_id': db_product.id,
         'sku': db_product.sku
-    })
+    }), daemon=True).start()
     
     return {
         "ok": True,

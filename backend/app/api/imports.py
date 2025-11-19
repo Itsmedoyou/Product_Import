@@ -1,15 +1,12 @@
 import os
 import uuid
-import asyncio
-import time
-import json
+import threading
 from fastapi import APIRouter, File, UploadFile, Depends, HTTPException
-from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import ImportJob
-from ..schemas import ImportJob as ImportJobSchema, ImportProgress
-from ..tasks import import_csv, get_progress
+from ..schemas import ImportJob as ImportJobSchema
+from ..tasks import import_csv_task, get_progress
 
 router = APIRouter(prefix="/api/imports", tags=["imports"])
 
@@ -46,13 +43,19 @@ async def upload_csv(
         job = ImportJob(
             job_id=job_id,
             status="queued",
-            file_path=file_path
+            file_path=file_path,
+            error_message="Import job queued and waiting to start..."
         )
         db.add(job)
         db.commit()
         db.refresh(job)
         
-        import_csv.delay(job_id, file_path)
+        thread = threading.Thread(
+            target=import_csv_task,
+            args=(job_id, file_path),
+            daemon=True
+        )
+        thread.start()
         
         return {
             "ok": True,
@@ -93,13 +96,13 @@ def get_import_progress(job_id: str, db: Session = Depends(get_db)):
     
     if not progress_data:
         progress_data = {
-            'processed': job.processed_rows,
+            'processed': job.processed_rows or 0,
             'total': job.total_rows,
-            'inserted': job.inserted,
-            'updated': job.updated,
-            'errors': job.errors,
+            'inserted': job.inserted or 0,
+            'updated': job.updated or 0,
+            'errors': job.errors or 0,
             'status': job.status,
-            'message': job.error_message if job.error_message else ''
+            'message': job.error_message or ''
         }
     
     eta_seconds = None
@@ -126,66 +129,11 @@ def get_import_progress(job_id: str, db: Session = Depends(get_db)):
     }
 
 
-@router.get("/{job_id}/stream")
-async def stream_import_progress(job_id: str, db: Session = Depends(get_db)):
-    """Stream import progress via Server-Sent Events"""
-    job = db.query(ImportJob).filter(ImportJob.job_id == job_id).first()
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
-    
-    async def event_generator():
-        last_status = None
-        
-        while True:
-            progress_data = get_progress(job_id)
-            
-            if not progress_data:
-                db.refresh(job)
-                progress_data = {
-                    'processed': job.processed_rows,
-                    'total': job.total_rows,
-                    'inserted': job.inserted,
-                    'updated': job.updated,
-                    'errors': job.errors,
-                    'status': job.status,
-                    'message': job.error_message if job.error_message else ''
-                }
-            
-            current_status = progress_data.get('status', 'unknown')
-            
-            eta_seconds = None
-            if progress_data.get('total') and progress_data.get('processed'):
-                remaining = progress_data['total'] - progress_data['processed']
-                if remaining > 0 and progress_data['processed'] > 0:
-                    rate = progress_data['processed'] / 10
-                    if rate > 0:
-                        eta_seconds = remaining / rate
-            
-            data = {
-                "job_id": job_id,
-                "status": current_status,
-                "processed": progress_data.get('processed', 0),
-                "total": progress_data.get('total'),
-                "inserted": progress_data.get('inserted', 0),
-                "updated": progress_data.get('updated', 0),
-                "errors": progress_data.get('errors', 0),
-                "message": progress_data.get('message', ''),
-                "eta_seconds": eta_seconds
-            }
-            
-            yield f"data: {json.dumps(data)}\n\n"
-            
-            if current_status in ['complete', 'failed']:
-                break
-            
-            await asyncio.sleep(1)
-    
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no"
-        }
-    )
+@router.get("")
+def list_import_jobs(db: Session = Depends(get_db)):
+    """List all import jobs"""
+    jobs = db.query(ImportJob).order_by(ImportJob.created_at.desc()).limit(100).all()
+    return {
+        "ok": True,
+        "data": [ImportJobSchema.from_orm(job) for job in jobs]
+    }

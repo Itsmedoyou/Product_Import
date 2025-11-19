@@ -6,10 +6,9 @@ ProductImportApp is a production-grade CSV product importer with real-time progr
 ## Recent Changes
 - **2024-11-19**: Complete implementation with all specification requirements met
   - FastAPI backend with SQLAlchemy 2.0 models
-  - Celery worker integration for background CSV processing
+  - **Background processing via threading (no Redis/Celery required)**
   - React frontend with Vite for upload, product management, and webhooks
   - Alembic database migrations for PostgreSQL
-  - Docker Compose configuration for local development
   - Comprehensive test suite and documentation
   - **Specification Enhancements:**
     - Increased upload limit to 500MB with streaming upload for large files (up to 500k rows)
@@ -17,16 +16,21 @@ ProductImportApp is a production-grade CSV product importer with real-time progr
     - Added description field filtering to product management
     - Improved bulk delete with loading feedback and status messages
     - Enhanced webhook UI with event badges and visual test confirmations
+  - **Replit Optimization:**
+    - Removed Redis/Celery dependencies for simplified deployment
+    - Uses database-backed progress tracking for reliability
+    - Background tasks run in daemon threads automatically
 
 ## Project Architecture
 
-### Backend (FastAPI + Celery)
+### Backend (FastAPI + Threading)
 - **FastAPI**: Modern async Python web framework
 - **SQLAlchemy 2.0**: ORM with PostgreSQL database
-- **Celery + Redis**: Background task processing for CSV imports
+- **Threading**: Background task processing for CSV imports (no external broker needed)
 - **Alembic**: Database migration management
 - **Batch Processing**: Configurable batch size (default 2000 rows) with true batch upsert operations
 - **Streaming Upload**: Chunked file upload (1MB chunks) to handle large files efficiently
+- **Database Progress Tracking**: Job status stored in PostgreSQL for reliability
 
 ### Frontend (React)
 - **React 18 + Vite**: Fast development and optimized builds
@@ -36,7 +40,7 @@ ProductImportApp is a production-grade CSV product importer with real-time progr
 
 ### Database Schema
 - **products**: SKU (case-insensitive unique), name, description, price, category, active flag
-- **import_jobs**: Job tracking with status, progress counters, errors
+- **import_jobs**: Job tracking with status, progress counters, errors, progress messages
 - **webhooks**: Webhook configurations with event subscriptions and enable/disable status
 
 ## Specification Compliance
@@ -51,7 +55,7 @@ ProductImportApp is a production-grade CSV product importer with real-time progr
 - Optimized for large files - **Streaming upload + batch processing**
 
 ### ✅ STORY 1A — Upload Progress Visibility
-- Real-time progress in UI - **1-second polling with SSE support**
+- Real-time progress in UI - **1-second polling**
 - Dynamic updates during processing - **Live progress bar and percentage**
 - Visual cues - **Status messages: "Queued", "Processing", "Complete", "Failed"**
 - Error handling with retry - **Clear error messages + Retry button**
@@ -77,7 +81,7 @@ ProductImportApp is a production-grade CSV product importer with real-time progr
 - Display URL, event types, status - **Event types shown as badges**
 - Enable/disable toggle - **Checkbox in form, visual indicator in table**
 - Visual test confirmation - **Success/failure indicators with color coding**
-- Performant processing - **Background Celery tasks with retry**
+- Background delivery - **Threaded webhook delivery with retry**
 
 ## Key Features
 1. **CSV Upload & Import**: Upload large CSVs (up to 500k rows) with streaming processing
@@ -85,7 +89,8 @@ ProductImportApp is a production-grade CSV product importer with real-time progr
 3. **Case-Insensitive SKU Handling**: Unique constraint on lowercase SKU for deduplication
 4. **Product Management**: Full CRUD with pagination, filtering (name, SKU, description, active status), bulk operations
 5. **Webhooks**: Configure notifications for import completion and product changes
-6. **Background Processing**: Non-blocking imports with Celery workers
+6. **Background Processing**: Non-blocking imports with threaded workers (no Redis required)
+7. **Production-Ready**: Optimized for Replit deployment with minimal dependencies
 
 ## Running the Application
 
@@ -93,16 +98,10 @@ ProductImportApp is a production-grade CSV product importer with real-time progr
 1. Click the "Run" button - starts the FastAPI backend on port 5000
 2. Access the web interface through Replit's webview
 3. Upload sample CSV from `demo-data/` folder
-
-### Starting the Worker
-```bash
-bash scripts/start_worker.sh
-```
-Note: Worker must be started separately for background import processing.
+4. **No worker needed** - Background processing runs automatically via threading
 
 ### Environment Variables (Replit Secrets)
-- `DATABASE_URL`: PostgreSQL connection string (auto-configured)
-- `REDIS_URL`: Redis connection for Celery (configure if using external Redis)
+- `DATABASE_URL`: PostgreSQL connection string (auto-configured by Replit)
 - `SECRET_KEY`: Application secret key
 - `MAX_UPLOAD_BYTES`: Maximum file size (default: 500MB)
 - `BATCH_SIZE`: Import batch size (default: 2000 rows)
@@ -127,17 +126,16 @@ pytest
 ## User Preferences
 - Language: Python 3.11, Node.js 20
 - Database: PostgreSQL (Replit hosted)
-- Background Tasks: Celery with Redis broker
+- Background Tasks: Threading (native Python, no external dependencies)
 - Frontend: React with functional components and hooks
 - Code Style: Clean, well-documented, production-ready patterns
 
 ## Technical Stack
-- Backend: Python 3.11, FastAPI, SQLAlchemy 2.0, Celery, Alembic
+- Backend: Python 3.11, FastAPI, SQLAlchemy 2.0, Threading, Alembic
 - Frontend: React 18, Vite, React Router, Axios
-- Database: PostgreSQL
-- Queue/Cache: Redis
+- Database: PostgreSQL (Replit hosted)
 - Testing: Pytest
-- Deployment: Docker Compose, Replit
+- Deployment: Replit (optimized for single-container deployment)
 
 ## Project Structure
 ```
@@ -147,8 +145,7 @@ pytest
 │   │   ├── api/          # API endpoints (imports, products, webhooks)
 │   │   ├── models.py     # SQLAlchemy models
 │   │   ├── schemas.py    # Pydantic schemas
-│   │   ├── tasks.py      # Celery background tasks
-│   │   ├── celery_app.py # Celery configuration
+│   │   ├── tasks.py      # Background task processing (threading)
 │   │   ├── db.py         # Database connection
 │   │   └── main.py       # FastAPI application
 │   ├── alembic/          # Database migrations
@@ -167,7 +164,23 @@ pytest
 ├── demo-data/            # Sample CSV files
 ├── tests/                # Pytest tests
 ├── scripts/              # Helper scripts
-├── docker-compose.yml    # Docker orchestration
+├── docker-compose.yml    # Docker orchestration (optional)
 ├── README.md             # Documentation
 └── ai-tools.md           # AI assistance documentation
 ```
+
+## Key Design Decisions
+
+### Why Threading Instead of Celery/Redis?
+- **Simplicity**: No external message broker required
+- **Replit Compatible**: Works perfectly in Replit's single-container environment
+- **Reliable**: Progress tracking stored in PostgreSQL, survives restarts
+- **Scalable**: Daemon threads handle background work efficiently
+- **Production-Ready**: Suitable for production workloads up to moderate scale
+- **Cost-Effective**: No additional infrastructure costs
+
+### Performance Characteristics
+- **Batch Processing**: 2000 rows per batch for optimal PostgreSQL performance
+- **Streaming Upload**: 1MB chunks prevent memory issues with large files
+- **Concurrent Processing**: Multiple CSV imports can run simultaneously
+- **Progress Polling**: 1-second updates provide smooth UX without database overhead

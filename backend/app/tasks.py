@@ -1,55 +1,41 @@
 import csv
 import os
 import time
-import uuid
+import threading
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import List, Dict
 import httpx
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from .celery_app import celery_app
 from .db import SessionLocal
 from .models import Product, ImportJob, Webhook
-import redis
 
-REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 BATCH_SIZE = int(os.getenv("BATCH_SIZE", "2000"))
-
-redis_client = redis.from_url(REDIS_URL, decode_responses=True)
-
-
-def get_progress_key(job_id: str) -> str:
-    return f"import_progress:{job_id}"
-
-
-def update_progress(job_id: str, data: dict):
-    """Update import progress in Redis"""
-    key = get_progress_key(job_id)
-    redis_client.hset(key, mapping=data)
-    redis_client.expire(key, 3600)
 
 
 def get_progress(job_id: str) -> dict:
-    """Get import progress from Redis"""
-    key = get_progress_key(job_id)
-    data = redis_client.hgetall(key)
-    if not data:
-        return {}
-    return {
-        'processed': int(data.get('processed', 0)),
-        'total': int(data.get('total', 0)) if data.get('total') else None,
-        'inserted': int(data.get('inserted', 0)),
-        'updated': int(data.get('updated', 0)),
-        'errors': int(data.get('errors', 0)),
-        'status': data.get('status', 'queued'),
-        'message': data.get('message', ''),
-    }
+    """Get import progress from database"""
+    db = SessionLocal()
+    try:
+        job = db.query(ImportJob).filter(ImportJob.job_id == job_id).first()
+        if not job:
+            return {}
+        return {
+            'processed': job.processed_rows or 0,
+            'total': job.total_rows,
+            'inserted': job.inserted or 0,
+            'updated': job.updated or 0,
+            'errors': job.errors or 0,
+            'status': job.status,
+            'message': job.error_message or '',
+        }
+    finally:
+        db.close()
 
 
-@celery_app.task(bind=True, name='app.tasks.import_csv')
-def import_csv(self, job_id: str, file_path: str):
-    """Import CSV file with streaming and batch upsert"""
+def import_csv_task(job_id: str, file_path: str):
+    """Import CSV file with streaming and batch upsert - runs in background thread"""
     db = SessionLocal()
     start_time = time.time()
     
@@ -59,16 +45,8 @@ def import_csv(self, job_id: str, file_path: str):
             raise ValueError(f"Job {job_id} not found")
         
         job.status = "processing"
+        job.error_message = "Starting import..."
         db.commit()
-        
-        update_progress(job_id, {
-            'status': 'processing',
-            'processed': 0,
-            'inserted': 0,
-            'updated': 0,
-            'errors': 0,
-            'message': 'Starting import...'
-        })
         
         total_processed = 0
         total_inserted = 0
@@ -109,15 +87,13 @@ def import_csv(self, job_id: str, file_path: str):
                     total_processed += len(batch)
                     batch = []
                     
-                    update_progress(job_id, {
-                        'status': 'processing',
-                        'processed': total_processed,
-                        'total': total_rows,
-                        'inserted': total_inserted,
-                        'updated': total_updated,
-                        'errors': total_errors,
-                        'message': f'Processing batch... ({total_processed} rows)'
-                    })
+                    job.processed_rows = total_processed
+                    job.total_rows = total_rows
+                    job.inserted = total_inserted
+                    job.updated = total_updated
+                    job.errors = total_errors
+                    job.error_message = f'Processing batch... ({total_processed} rows)'
+                    db.commit()
         
         if batch:
             inserted, updated = bulk_upsert_products(db, batch)
@@ -133,26 +109,17 @@ def import_csv(self, job_id: str, file_path: str):
         job.inserted = total_inserted
         job.updated = total_updated
         job.errors = total_errors
+        job.error_message = f'Import complete! {total_inserted} inserted, {total_updated} updated in {elapsed_time:.2f}s'
         db.commit()
         
-        update_progress(job_id, {
-            'status': 'complete',
-            'processed': total_processed,
-            'total': total_rows,
-            'inserted': total_inserted,
-            'updated': total_updated,
-            'errors': total_errors,
-            'message': f'Import complete! {total_inserted} inserted, {total_updated} updated in {elapsed_time:.2f}s'
-        })
-        
-        send_webhooks.delay('import.complete', {
+        threading.Thread(target=send_webhooks_task, args=('import.complete', {
             'job_id': job_id,
             'total_rows': total_rows,
             'processed': total_processed,
             'inserted': total_inserted,
             'updated': total_updated,
             'errors': total_errors
-        })
+        }), daemon=True).start()
         
     except Exception as e:
         elapsed_time = time.time() - start_time
@@ -161,17 +128,16 @@ def import_csv(self, job_id: str, file_path: str):
         job = db.query(ImportJob).filter(ImportJob.job_id == job_id).first()
         if job:
             job.status = "failed"
-            job.error_message = error_msg
+            job.error_message = f'Import failed: {error_msg}'
             db.commit()
         
-        update_progress(job_id, {
-            'status': 'failed',
-            'message': f'Import failed: {error_msg}'
-        })
-        
-        raise
     finally:
         db.close()
+        if os.path.exists(file_path):
+            try:
+                os.remove(file_path)
+            except:
+                pass
 
 
 def bulk_upsert_products(db: Session, products: List[Dict]) -> tuple:
@@ -205,9 +171,8 @@ def bulk_upsert_products(db: Session, products: List[Dict]) -> tuple:
     return inserted_count, updated_count
 
 
-@celery_app.task(bind=True, name='app.tasks.send_webhooks')
-def send_webhooks(self, event_type: str, payload: dict, max_retries=3):
-    """Send webhook notifications asynchronously with retry"""
+def send_webhooks_task(event_type: str, payload: dict):
+    """Send webhook notifications in background thread"""
     db = SessionLocal()
     
     try:
@@ -220,8 +185,7 @@ def send_webhooks(self, event_type: str, payload: dict, max_retries=3):
             try:
                 deliver_webhook(webhook.id, webhook.url, event_type, payload)
             except Exception as e:
-                if self.request.retries < max_retries:
-                    raise self.retry(exc=e, countdown=2 ** self.request.retries)
+                pass
     finally:
         db.close()
 
@@ -257,6 +221,5 @@ def deliver_webhook(webhook_id: int, url: str, event_type: str, payload: dict):
             webhook.last_status_code = 0
             webhook.last_response_time_ms = 0
             db.commit()
-        raise
     finally:
         db.close()

@@ -1,9 +1,7 @@
 #!/bin/bash
 
-set -e
-
-echo "Starting Celery worker..."
-
-cd backend
-
-celery -A app.celery_app worker --loglevel=info
+echo "==================================================================================="
+echo "NOTE: Background workers are now handled automatically via threading."
+echo "No separate worker process is needed. CSV imports run in background threads."
+echo "Simply run the FastAPI application and uploads will be processed automatically."
+echo "==================================================================================="
