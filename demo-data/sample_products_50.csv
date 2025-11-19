@@ -1,0 +1,51 @@
+sku,name,description,price,category
+PROD-001,Wireless Mouse,Ergonomic wireless mouse with USB receiver,29.99,Electronics
+PROD-002,Mechanical Keyboard,RGB backlit mechanical gaming keyboard,89.99,Electronics
+PROD-003,USB-C Cable,6ft USB-C to USB-A cable for fast charging,12.99,Accessories
+PROD-004,Laptop Stand,Adjustable aluminum laptop stand,45.00,Office
+PROD-005,Webcam HD,1080p HD webcam with built-in microphone,59.99,Electronics
+prod-006,Phone Case,Protective silicone phone case,15.99,Accessories
+PROD-007,Desk Lamp,LED desk lamp with adjustable brightness,34.99,Office
+PROD-008,Headphones,Noise-canceling over-ear headphones,149.99,Electronics
+PROD-009,Monitor,27-inch 4K UHD monitor,399.99,Electronics
+PROD-010,Mouse Pad,Extended gaming mouse pad,19.99,Accessories
+PROD-011,External SSD,1TB portable external SSD,129.99,Storage
+PROD-012,Microphone,USB condenser microphone for streaming,79.99,Electronics
+PROD-013,HDMI Cable,10ft HDMI 2.1 cable,18.99,Accessories
+PROD-014,Bluetooth Speaker,Portable waterproof Bluetooth speaker,49.99,Electronics
+PROD-015,Power Bank,20000mAh portable power bank,39.99,Accessories
+PROD-016,Desk Organizer,Bamboo desk organizer with multiple compartments,24.99,Office
+PROD-017,Wireless Charger,Fast wireless charging pad,29.99,Accessories
+PROD-018,Ethernet Cable,Cat8 ethernet cable 25ft,22.99,Networking
+PROD-019,USB Hub,7-port USB 3.0 hub,35.99,Accessories
+PROD-020,Laptop Backpack,Water-resistant laptop backpack,59.99,Accessories
+PROD-021,Tablet Stand,Adjustable tablet holder stand,21.99,Office
+PROD-022,Cable Management,Cable management kit with clips and sleeves,16.99,Accessories
+PROD-023,Screen Protector,Tempered glass screen protector,12.99,Accessories
+PROD-024,Gaming Chair,Ergonomic gaming chair with lumbar support,249.99,Furniture
+PROD-025,Desk Mat,Large waterproof desk mat,28.99,Office
+PROD-026,Printer Paper,500 sheets premium printer paper,19.99,Office
+PROD-027,Stapler,Heavy-duty desktop stapler,14.99,Office
+PROD-028,Pen Set,Premium ballpoint pen set of 12,24.99,Office
+PROD-029,Notebook,Hardcover ruled notebook 200 pages,9.99,Office
+PROD-030,Sticky Notes,Colorful sticky notes pack of 12,11.99,Office
+PROD-031,Paper Clips,Paper clips assorted sizes 500 count,5.99,Office
+PROD-032,Tape Dispenser,Desktop tape dispenser with tape,8.99,Office
+PROD-033,Scissors,Premium stainless steel scissors,12.99,Office
+PROD-034,Calculator,Scientific calculator,19.99,Office
+PROD-035,Whiteboard,Magnetic dry erase whiteboard,45.99,Office
+PROD-036,Markers,Dry erase markers set of 12,13.99,Office
+PROD-037,Binder Clips,Binder clips assorted sizes 100 count,9.99,Office
+PROD-038,File Folders,Manila file folders pack of 50,15.99,Office
+PROD-039,Label Maker,Portable label maker with tape,34.99,Office
+PROD-040,Hole Punch,3-hole punch heavy duty,18.99,Office
+PROD-041,Desk Calendar,2024 desk calendar planner,14.99,Office
+PROD-042,Letter Tray,Stackable letter tray 3-tier,22.99,Office
+PROD-043,Pencil Holder,Mesh pencil holder cup,7.99,Office
+PROD-044,Shredder,Paper shredder cross-cut,79.99,Office
+PROD-045,Standing Desk,Electric height-adjustable standing desk,399.99,Furniture
+PROD-046,Office Chair,Mesh office chair with armrests,149.99,Furniture
+PROD-047,Filing Cabinet,4-drawer metal filing cabinet,189.99,Furniture
+PROD-048,Bookshelf,5-tier wood bookshelf,89.99,Furniture
+PROD-049,Monitor Arm,Dual monitor arm mount,79.99,Office
+PROD-050,Footrest,Ergonomic footrest under desk,29.99,Office
