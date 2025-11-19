@@ -1,6 +1,7 @@
 import os
 import uuid
 import threading
+from datetime import datetime, timezone
 from fastapi import APIRouter, File, UploadFile, Depends, HTTPException
 from sqlalchemy.orm import Session
 from ..db import get_db
@@ -106,12 +107,14 @@ def get_import_progress(job_id: str, db: Session = Depends(get_db)):
         }
     
     eta_seconds = None
-    if progress_data.get('total') and progress_data.get('processed'):
+    if progress_data.get('total') and progress_data.get('processed') and job.status == 'processing':
         remaining = progress_data['total'] - progress_data['processed']
         if remaining > 0 and progress_data['processed'] > 0:
-            rate = progress_data['processed'] / 10
-            if rate > 0:
-                eta_seconds = remaining / rate
+            elapsed_seconds = (datetime.now(timezone.utc) - job.updated_at).total_seconds()
+            if elapsed_seconds > 0:
+                rate = progress_data['processed'] / elapsed_seconds
+                if rate > 0:
+                    eta_seconds = remaining / rate
     
     return {
         "ok": True,
