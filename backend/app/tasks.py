@@ -152,9 +152,16 @@ def bulk_upsert_products(db: Session, products: List[Dict]) -> tuple:
     if not products:
         return 0, 0
     
+    dedup_dict = {}
+    for product in products:
+        sku_lower = product['sku_lower']
+        dedup_dict[sku_lower] = product
+    
+    deduped_products = list(dedup_dict.values())
+    
     from sqlalchemy.dialects.postgresql import insert
     
-    stmt = insert(Product).values(products)
+    stmt = insert(Product).values(deduped_products)
     
     stmt = stmt.on_conflict_do_update(
         index_elements=['sku_lower'],
