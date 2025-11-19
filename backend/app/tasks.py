@@ -1,7 +1,6 @@
 import csv
 import os
 import time
-import threading
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import List, Dict
@@ -10,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from .db import SessionLocal
 from .models import Product, ImportJob, Webhook
+from .celery_app import celery_app
 
 BATCH_SIZE = int(os.getenv("BATCH_SIZE", "2000"))
 
@@ -34,8 +34,9 @@ def get_progress(job_id: str) -> dict:
         db.close()
 
 
-def import_csv_task(job_id: str, file_path: str):
-    """Import CSV file with streaming and batch upsert - runs in background thread"""
+@celery_app.task(bind=True, name='app.tasks.import_csv_task')
+def import_csv_task(self, job_id: str, file_path: str):
+    """Import CSV file with streaming and batch upsert - runs in Celery worker"""
     db = SessionLocal()
     start_time = time.time()
     
@@ -127,14 +128,14 @@ def import_csv_task(job_id: str, file_path: str):
         job.error_message = f'Import complete! {total_inserted} inserted, {total_updated} updated in {elapsed_time:.2f}s'
         db.commit()
         
-        threading.Thread(target=send_webhooks_task, args=('import.complete', {
+        send_webhooks_task.delay('import.complete', {
             'job_id': job_id,
             'total_rows': total_rows,
             'processed': total_processed,
             'inserted': total_inserted,
             'updated': total_updated,
             'errors': total_errors
-        }), daemon=True).start()
+        })
         
     except Exception as e:
         elapsed_time = time.time() - start_time
@@ -193,8 +194,9 @@ def bulk_upsert_products(db: Session, products: List[Dict]) -> tuple:
     return inserted_count, updated_count
 
 
+@celery_app.task(name='app.tasks.send_webhooks_task')
 def send_webhooks_task(event_type: str, payload: dict):
-    """Send webhook notifications in background thread"""
+    """Send webhook notifications in Celery worker"""
     db = SessionLocal()
     
     try:
