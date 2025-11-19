@@ -65,6 +65,26 @@ function UploadPage() {
     setUploading(false);
   };
 
+  const handleRetry = () => {
+    setError(null);
+    setProgress(null);
+    setJobId(null);
+    handleUpload();
+  };
+
+  const getStatusMessage = (status, message) => {
+    if (message) return message;
+    
+    const statusMessages = {
+      'queued': 'Import job queued and waiting to start...',
+      'processing': 'Processing CSV file and importing products...',
+      'complete': 'Import completed successfully!',
+      'failed': 'Import failed. Please check the error message and try again.'
+    };
+    
+    return statusMessages[status] || status;
+  };
+
   const getProgressPercent = () => {
     if (!progress || !progress.total) return 0;
     return Math.round((progress.processed / progress.total) * 100);
@@ -89,7 +109,14 @@ function UploadPage() {
 
         {error && (
           <div className="alert alert-error">
-            {error}
+            <div style={{ marginBottom: '10px' }}>{error}</div>
+            <button
+              className="btn btn-secondary"
+              onClick={handleRetry}
+              style={{ marginTop: '10px' }}
+            >
+              Retry Upload
+            </button>
           </div>
         )}
 
@@ -134,22 +161,36 @@ function UploadPage() {
             </div>
 
             <div style={{ marginTop: '20px' }}>
-              <p><strong>Status:</strong> {progress.status}</p>
-              <p><strong>Processed:</strong> {progress.processed}{progress.total ? ` / ${progress.total}` : ''} rows</p>
-              {progress.inserted !== undefined && <p><strong>Inserted:</strong> {progress.inserted}</p>}
-              {progress.updated !== undefined && <p><strong>Updated:</strong> {progress.updated}</p>}
-              {progress.errors > 0 && <p style={{ color: '#e74c3c' }}><strong>Errors:</strong> {progress.errors}</p>}
-              {progress.eta_seconds && progress.status === 'processing' && (
-                <p><strong>ETA:</strong> {formatETA(progress.eta_seconds)}</p>
+              <p style={{ 
+                fontSize: '16px', 
+                color: progress.status === 'complete' ? '#27ae60' : progress.status === 'failed' ? '#e74c3c' : '#3498db',
+                marginBottom: '15px'
+              }}>
+                <strong>{getStatusMessage(progress.status, progress.message)}</strong>
+              </p>
+              
+              {progress.status === 'processing' && (
+                <p><strong>Processed:</strong> {progress.processed}{progress.total ? ` / ${progress.total}` : ''} rows</p>
               )}
-              {progress.message && (
-                <p style={{ marginTop: '10px', color: progress.status === 'failed' ? '#e74c3c' : '#666' }}>
-                  {progress.message}
-                </p>
+              
+              {progress.status === 'complete' && (
+                <>
+                  <p><strong>Total Rows:</strong> {progress.total}</p>
+                  <p><strong>Inserted:</strong> {progress.inserted}</p>
+                  <p><strong>Updated:</strong> {progress.updated}</p>
+                </>
+              )}
+              
+              {progress.errors > 0 && (
+                <p style={{ color: '#e74c3c' }}><strong>Errors:</strong> {progress.errors}</p>
+              )}
+              
+              {progress.eta_seconds && progress.status === 'processing' && (
+                <p><strong>Estimated Time:</strong> {formatETA(progress.eta_seconds)}</p>
               )}
             </div>
 
-            {['complete', 'failed'].includes(progress.status) && (
+            {progress.status === 'complete' && (
               <button
                 className="btn btn-primary"
                 onClick={handleReset}
@@ -157,6 +198,23 @@ function UploadPage() {
               >
                 Upload Another File
               </button>
+            )}
+            
+            {progress.status === 'failed' && (
+              <div style={{ marginTop: '20px', display: 'flex', gap: '10px' }}>
+                <button
+                  className="btn btn-primary"
+                  onClick={handleRetry}
+                >
+                  Retry Upload
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={handleReset}
+                >
+                  Choose Different File
+                </button>
+              </div>
             )}
           </div>
         )}

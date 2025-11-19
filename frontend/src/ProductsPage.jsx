@@ -9,7 +9,7 @@ function ProductsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize] = useState(25);
   const [totalPages, setTotalPages] = useState(0);
-  const [filters, setFilters] = useState({ q: '', sku: '', active: '' });
+  const [filters, setFilters] = useState({ q: '', sku: '', description: '', active: '' });
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [formData, setFormData] = useState({
@@ -17,6 +17,8 @@ function ProductsPage() {
   });
   const [bulkDeleteConfirmation, setBulkDeleteConfirmation] = useState('');
   const [showBulkDelete, setShowBulkDelete] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [deleteSuccess, setDeleteSuccess] = useState(false);
 
   useEffect(() => {
     fetchProducts();
@@ -91,13 +93,22 @@ function ProductsPage() {
       setError('Please type "DELETE ALL" to confirm');
       return;
     }
+    setBulkDeleting(true);
+    setError(null);
+    setDeleteSuccess(false);
     try {
       await bulkDeleteProducts(bulkDeleteConfirmation);
-      setShowBulkDelete(false);
-      setBulkDeleteConfirmation('');
-      fetchProducts();
+      setDeleteSuccess(true);
+      setTimeout(() => {
+        setShowBulkDelete(false);
+        setBulkDeleteConfirmation('');
+        setBulkDeleting(false);
+        setDeleteSuccess(false);
+        fetchProducts();
+      }, 2000);
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to delete products');
+      setBulkDeleting(false);
     }
   };
 
@@ -136,30 +147,41 @@ function ProductsPage() {
 
         {error && <div className="alert alert-error">{error}</div>}
 
-        <div className="flex gap-2 mb-2">
-          <input
-            type="text"
-            placeholder="Search name or description..."
-            value={filters.q}
-            onChange={(e) => handleFilterChange('q', e.target.value)}
-            style={{ flex: 1, padding: '8px', border: '1px solid #ddd', borderRadius: '4px' }}
-          />
-          <input
-            type="text"
-            placeholder="Filter by SKU..."
-            value={filters.sku}
-            onChange={(e) => handleFilterChange('sku', e.target.value)}
-            style={{ width: '200px', padding: '8px', border: '1px solid #ddd', borderRadius: '4px' }}
-          />
-          <select
-            value={filters.active}
-            onChange={(e) => handleFilterChange('active', e.target.value)}
-            style={{ width: '150px', padding: '8px', border: '1px solid #ddd', borderRadius: '4px' }}
-          >
-            <option value="">All Status</option>
-            <option value="true">Active</option>
-            <option value="false">Inactive</option>
-          </select>
+        <div className="mb-2">
+          <div className="flex gap-2 mb-2">
+            <input
+              type="text"
+              placeholder="Search name..."
+              value={filters.q}
+              onChange={(e) => handleFilterChange('q', e.target.value)}
+              style={{ flex: 1, padding: '8px', border: '1px solid #ddd', borderRadius: '4px' }}
+            />
+            <input
+              type="text"
+              placeholder="Filter by SKU..."
+              value={filters.sku}
+              onChange={(e) => handleFilterChange('sku', e.target.value)}
+              style={{ width: '200px', padding: '8px', border: '1px solid #ddd', borderRadius: '4px' }}
+            />
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              placeholder="Filter by description..."
+              value={filters.description}
+              onChange={(e) => handleFilterChange('description', e.target.value)}
+              style={{ flex: 1, padding: '8px', border: '1px solid #ddd', borderRadius: '4px' }}
+            />
+            <select
+              value={filters.active}
+              onChange={(e) => handleFilterChange('active', e.target.value)}
+              style={{ width: '150px', padding: '8px', border: '1px solid #ddd', borderRadius: '4px' }}
+            >
+              <option value="">All Status</option>
+              <option value="true">Active</option>
+              <option value="false">Inactive</option>
+            </select>
+          </div>
         </div>
 
         {(showCreateForm || editingProduct) && (
@@ -239,34 +261,51 @@ function ProductsPage() {
         {showBulkDelete && (
           <div className="card" style={{ backgroundColor: '#fff3cd', marginBottom: '20px', border: '1px solid #ffc107' }}>
             <h3 style={{ color: '#856404' }}>⚠️ Bulk Delete All Products</h3>
-            <p style={{ color: '#856404' }}>This will delete ALL {totalCount} products. This action cannot be undone.</p>
-            <div className="form-group">
-              <label>Type "DELETE ALL" to confirm:</label>
-              <input
-                type="text"
-                value={bulkDeleteConfirmation}
-                onChange={(e) => setBulkDeleteConfirmation(e.target.value)}
-                placeholder="DELETE ALL"
-              />
-            </div>
-            <div className="flex gap-2">
-              <button
-                className="btn btn-danger"
-                onClick={handleBulkDelete}
-                disabled={bulkDeleteConfirmation !== 'DELETE ALL'}
-              >
-                Confirm Delete All
-              </button>
-              <button
-                className="btn btn-secondary"
-                onClick={() => {
-                  setShowBulkDelete(false);
-                  setBulkDeleteConfirmation('');
-                }}
-              >
-                Cancel
-              </button>
-            </div>
+            
+            {deleteSuccess ? (
+              <div style={{ padding: '20px', textAlign: 'center' }}>
+                <p style={{ color: '#27ae60', fontSize: '18px', fontWeight: 'bold' }}>
+                  ✓ Successfully deleted all products!
+                </p>
+                <p style={{ color: '#666' }}>Refreshing product list...</p>
+              </div>
+            ) : bulkDeleting ? (
+              <div style={{ padding: '20px', textAlign: 'center' }}>
+                <div className="loading">Deleting {totalCount} products...</div>
+                <p style={{ color: '#666', marginTop: '10px' }}>Please wait, this may take a moment.</p>
+              </div>
+            ) : (
+              <>
+                <p style={{ color: '#856404' }}>This will delete ALL {totalCount} products. This action cannot be undone.</p>
+                <div className="form-group">
+                  <label>Type "DELETE ALL" to confirm:</label>
+                  <input
+                    type="text"
+                    value={bulkDeleteConfirmation}
+                    onChange={(e) => setBulkDeleteConfirmation(e.target.value)}
+                    placeholder="DELETE ALL"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    className="btn btn-danger"
+                    onClick={handleBulkDelete}
+                    disabled={bulkDeleteConfirmation !== 'DELETE ALL'}
+                  >
+                    Confirm Delete All
+                  </button>
+                  <button
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      setShowBulkDelete(false);
+                      setBulkDeleteConfirmation('');
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         )}
 

@@ -13,7 +13,8 @@ from ..tasks import import_csv, get_progress
 
 router = APIRouter(prefix="/api/imports", tags=["imports"])
 
-MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(100 * 1024 * 1024)))
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(500 * 1024 * 1024)))
+CHUNK_SIZE = 1024 * 1024
 
 
 @router.post("")
@@ -21,7 +22,7 @@ async def upload_csv(
     file: UploadFile = File(...),
     db: Session = Depends(get_db)
 ):
-    """Upload CSV file and start import job"""
+    """Upload CSV file and start import job - supports large files via streaming"""
     if not file.filename.endswith('.csv'):
         raise HTTPException(status_code=400, detail="File must be a CSV")
     
@@ -31,15 +32,16 @@ async def upload_csv(
     file_path = os.path.join(upload_dir, f"{job_id}.csv")
     
     try:
-        content = await file.read()
-        if len(content) > MAX_UPLOAD_BYTES:
-            raise HTTPException(
-                status_code=413,
-                detail=f"File too large. Max size: {MAX_UPLOAD_BYTES} bytes"
-            )
-        
+        total_bytes = 0
         with open(file_path, "wb") as f:
-            f.write(content)
+            while chunk := await file.read(CHUNK_SIZE):
+                total_bytes += len(chunk)
+                if total_bytes > MAX_UPLOAD_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"File too large. Max size: {MAX_UPLOAD_BYTES // (1024 * 1024)} MB"
+                    )
+                f.write(chunk)
         
         job = ImportJob(
             job_id=job_id,
@@ -60,6 +62,10 @@ async def upload_csv(
                 "message": "Import job queued successfully"
             }
         }
+    except HTTPException:
+        if os.path.exists(file_path):
+            os.remove(file_path)
+        raise
     except Exception as e:
         if os.path.exists(file_path):
             os.remove(file_path)

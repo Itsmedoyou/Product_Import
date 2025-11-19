@@ -17,6 +17,7 @@ router = APIRouter(prefix="/api/products", tags=["products"])
 def list_products(
     q: Optional[str] = None,
     sku: Optional[str] = None,
+    description: Optional[str] = None,
     active: Optional[bool] = None,
     page: int = Query(1, ge=1),
     size: int = Query(25, ge=1, le=100),
@@ -36,6 +37,10 @@ def list_products(
     
     if sku:
         query = query.filter(Product.sku_lower == sku.lower())
+    
+    if description:
+        search = f"%{description}%"
+        query = query.filter(Product.description.ilike(search))
     
     if active is not None:
         query = query.filter(Product.active == active)

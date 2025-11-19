@@ -98,6 +98,15 @@ function WebhooksPage() {
     setFormData({ url: '', events: 'import.complete,product.created,product.updated', enabled: true });
   };
 
+  const formatEvents = (eventsString) => {
+    if (!eventsString) return [];
+    return eventsString.split(',').map(e => e.trim()).filter(Boolean);
+  };
+
+  const isTestSuccessful = (statusCode) => {
+    return statusCode >= 200 && statusCode < 300;
+  };
+
   return (
     <div className="container">
       <div className="card">
@@ -115,14 +124,37 @@ function WebhooksPage() {
         {error && <div className="alert alert-error">{error}</div>}
 
         {testResult && (
-          <div className="alert alert-info" style={{ marginBottom: '20px' }}>
-            <h4>Webhook Test Result</h4>
-            <p><strong>Status Code:</strong> {testResult.status_code}</p>
-            <p><strong>Response Time:</strong> {testResult.response_time_ms} ms</p>
-            <p><strong>Response Body:</strong></p>
-            <pre style={{ backgroundColor: '#f5f5f5', padding: '10px', borderRadius: '4px', overflow: 'auto', maxHeight: '200px' }}>
-              {testResult.response_body}
-            </pre>
+          <div 
+            className="alert" 
+            style={{ 
+              marginBottom: '20px',
+              backgroundColor: isTestSuccessful(testResult.status_code) ? '#d4edda' : '#f8d7da',
+              border: `1px solid ${isTestSuccessful(testResult.status_code) ? '#c3e6cb' : '#f5c6cb'}`,
+              color: isTestSuccessful(testResult.status_code) ? '#155724' : '#721c24'
+            }}
+          >
+            <h4 style={{ marginBottom: '15px' }}>
+              {isTestSuccessful(testResult.status_code) ? '✅ Webhook Test Successful!' : '❌ Webhook Test Failed'}
+            </h4>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
+              <p><strong>Status Code:</strong> {testResult.status_code}</p>
+              <p><strong>Response Time:</strong> {testResult.response_time_ms} ms</p>
+            </div>
+            {testResult.response_body && (
+              <>
+                <p><strong>Response:</strong></p>
+                <pre style={{ 
+                  backgroundColor: isTestSuccessful(testResult.status_code) ? '#c3e6cb' : '#f5c6cb', 
+                  padding: '10px', 
+                  borderRadius: '4px', 
+                  overflow: 'auto', 
+                  maxHeight: '200px',
+                  fontSize: '12px'
+                }}>
+                  {testResult.response_body}
+                </pre>
+              </>
+            )}
           </div>
         )}
 
@@ -209,8 +241,34 @@ function WebhooksPage() {
                       <td style={{ maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {webhook.url}
                       </td>
-                      <td>{webhook.events}</td>
-                      <td>{webhook.enabled ? '✅ Enabled' : '❌ Disabled'}</td>
+                      <td>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                          {formatEvents(webhook.events).map((event, idx) => (
+                            <span 
+                              key={idx}
+                              style={{
+                                backgroundColor: '#e3f2fd',
+                                color: '#1976d2',
+                                padding: '3px 8px',
+                                borderRadius: '12px',
+                                fontSize: '12px',
+                                fontWeight: '500',
+                                border: '1px solid #90caf9'
+                              }}
+                            >
+                              {event}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td>
+                        <span style={{ 
+                          color: webhook.enabled ? '#27ae60' : '#e74c3c',
+                          fontWeight: 'bold'
+                        }}>
+                          {webhook.enabled ? '✅ Enabled' : '❌ Disabled'}
+                        </span>
+                      </td>
                       <td>
                         {webhook.last_status_code ? (
                           <>
