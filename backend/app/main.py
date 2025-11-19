@@ -26,10 +26,31 @@ app.include_router(products.router)
 app.include_router(webhooks.router)
 
 
+webhook_deliveries = []
+
 @app.get("/healthz")
 def health_check():
     """Health check endpoint"""
     return {"status": "ok"}
+
+
+@app.post("/test-webhook")
+async def test_webhook_receiver(payload: dict):
+    """Test webhook receiver - logs all webhook deliveries"""
+    import datetime
+    delivery = {
+        "timestamp": datetime.datetime.utcnow().isoformat(),
+        "payload": payload
+    }
+    webhook_deliveries.append(delivery)
+    print(f"[WEBHOOK RECEIVED] {delivery}")
+    return {"status": "received", "message": "Webhook logged successfully"}
+
+
+@app.get("/test-webhook/deliveries")
+def get_webhook_deliveries():
+    """Get all received webhook deliveries"""
+    return {"ok": True, "deliveries": webhook_deliveries}
 
 
 @app.on_event("startup")
