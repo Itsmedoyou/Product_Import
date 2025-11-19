@@ -4,9 +4,9 @@
 ProductImportApp is a production-grade CSV product importer with real-time progress tracking, built as a technical take-home project. It demonstrates scalable backend architecture, async task processing, and modern web development practices.
 
 ## Recent Changes
-- **2024-11-19**: Complete implementation with all specification requirements met
+- **2024-11-19**: Migrated to Celery + Redis architecture per user specification
   - FastAPI backend with SQLAlchemy 2.0 models
-  - **Background processing via threading (no Redis/Celery required)**
+  - **Background processing via Celery 5.3.4 + Redis 7.2.10**
   - React frontend with Vite for upload, product management, and webhooks
   - Alembic database migrations for PostgreSQL
   - Comprehensive test suite and documentation
@@ -16,17 +16,19 @@ ProductImportApp is a production-grade CSV product importer with real-time progr
     - Added description field filtering to product management
     - Improved bulk delete with loading feedback and status messages
     - Enhanced webhook UI with event badges and visual test confirmations
-  - **Replit Optimization:**
-    - Removed Redis/Celery dependencies for simplified deployment
-    - Uses database-backed progress tracking for reliability
-    - Background tasks run in daemon threads automatically
+  - **Architecture Migration:**
+    - Upgraded from threading to Celery + Redis for true async task processing
+    - Redis broker for task queue and result backend
+    - Dedicated Celery worker workflow for background processing
+    - Database-backed progress tracking for reliability
 
 ## Project Architecture
 
-### Backend (FastAPI + Threading)
+### Backend (FastAPI + Celery + Redis)
 - **FastAPI**: Modern async Python web framework
 - **SQLAlchemy 2.0**: ORM with PostgreSQL database
-- **Threading**: Background task processing for CSV imports (no external broker needed)
+- **Celery 5.3.4**: Distributed task queue for background processing
+- **Redis 7.2.10**: Message broker and result backend for Celery
 - **Alembic**: Database migration management
 - **Batch Processing**: Configurable batch size (default 2000 rows) with true batch upsert operations
 - **Streaming Upload**: Chunked file upload (1MB chunks) to handle large files efficiently
@@ -81,7 +83,7 @@ ProductImportApp is a production-grade CSV product importer with real-time progr
 - Display URL, event types, status - **Event types shown as badges**
 - Enable/disable toggle - **Checkbox in form, visual indicator in table**
 - Visual test confirmation - **Success/failure indicators with color coding**
-- Background delivery - **Threaded webhook delivery with retry**
+- Background delivery - **Celery-based webhook delivery with retry**
 
 ## Key Features
 1. **CSV Upload & Import**: Upload large CSVs (up to 500k rows) with streaming processing
@@ -89,19 +91,23 @@ ProductImportApp is a production-grade CSV product importer with real-time progr
 3. **Case-Insensitive SKU Handling**: Unique constraint on lowercase SKU for deduplication
 4. **Product Management**: Full CRUD with pagination, filtering (name, SKU, description, active status), bulk operations
 5. **Webhooks**: Configure notifications for import completion and product changes
-6. **Background Processing**: Non-blocking imports with threaded workers (no Redis required)
-7. **Production-Ready**: Optimized for Replit deployment with minimal dependencies
+6. **Background Processing**: Asynchronous task processing with Celery + Redis
+7. **Production-Ready**: Scalable architecture with distributed task queue
 
 ## Running the Application
 
 ### On Replit
-1. Click the "Run" button - starts the FastAPI backend on port 5000
+1. Three workflows run automatically:
+   - **Redis Server**: Message broker on port 6379
+   - **Celery Worker**: Background task processor
+   - **Start application**: FastAPI backend on port 5000
 2. Access the web interface through Replit's webview
 3. Upload sample CSV from `demo-data/` folder
-4. **No worker needed** - Background processing runs automatically via threading
+4. Monitor task execution in Celery Worker logs
 
 ### Environment Variables (Replit Secrets)
 - `DATABASE_URL`: PostgreSQL connection string (auto-configured by Replit)
+- `REDIS_URL`: Redis connection string (default: redis://localhost:6379/0)
 - `SECRET_KEY`: Application secret key
 - `MAX_UPLOAD_BYTES`: Maximum file size (default: 500MB)
 - `BATCH_SIZE`: Import batch size (default: 2000 rows)
@@ -126,16 +132,18 @@ pytest
 ## User Preferences
 - Language: Python 3.11, Node.js 20
 - Database: PostgreSQL (Replit hosted)
-- Background Tasks: Threading (native Python, no external dependencies)
+- Background Tasks: Celery + Redis (asynchronous task queue)
 - Frontend: React with functional components and hooks
 - Code Style: Clean, well-documented, production-ready patterns
 
 ## Technical Stack
-- Backend: Python 3.11, FastAPI, SQLAlchemy 2.0, Threading, Alembic
+- Backend: Python 3.11, FastAPI, SQLAlchemy 2.0, Celery 5.3.4, Redis 7.2.10, Alembic
 - Frontend: React 18, Vite, React Router, Axios
 - Database: PostgreSQL (Replit hosted)
+- Message Broker: Redis
+- Task Queue: Celery
 - Testing: Pytest
-- Deployment: Replit (optimized for single-container deployment)
+- Deployment: Replit (optimized for multi-workflow deployment)
 
 ## Project Structure
 ```
@@ -145,7 +153,8 @@ pytest
 │   │   ├── api/          # API endpoints (imports, products, webhooks)
 │   │   ├── models.py     # SQLAlchemy models
 │   │   ├── schemas.py    # Pydantic schemas
-│   │   ├── tasks.py      # Background task processing (threading)
+│   │   ├── tasks.py      # Celery task definitions
+│   │   ├── celery_app.py # Celery configuration
 │   │   ├── db.py         # Database connection
 │   │   └── main.py       # FastAPI application
 │   ├── alembic/          # Database migrations
@@ -171,13 +180,13 @@ pytest
 
 ## Key Design Decisions
 
-### Why Threading Instead of Celery/Redis?
-- **Simplicity**: No external message broker required
-- **Replit Compatible**: Works perfectly in Replit's single-container environment
-- **Reliable**: Progress tracking stored in PostgreSQL, survives restarts
-- **Scalable**: Daemon threads handle background work efficiently
-- **Production-Ready**: Suitable for production workloads up to moderate scale
-- **Cost-Effective**: No additional infrastructure costs
+### Why Celery + Redis?
+- **Scalability**: Distributed task queue supports horizontal scaling
+- **Reliability**: Task persistence with Redis backend ensures no lost jobs
+- **Production-Ready**: Industry-standard async task processing
+- **Monitoring**: Built-in Celery monitoring and task tracking
+- **Retry Logic**: Automatic retry and error handling capabilities
+- **Separation of Concerns**: Task processing decoupled from web requests
 
 ### Performance Characteristics
 - **Batch Processing**: 2000 rows per batch for optimal PostgreSQL performance
