@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Upload, FileUp, CheckCircle2, XCircle, RefreshCw, Clock } from 'lucide-react';
 import { uploadCSV, getImportProgress } from './api';
 
 function UploadPage() {
@@ -98,23 +99,31 @@ function UploadPage() {
     return `${minutes}m ${secs}s`;
   };
 
+  const formatNumber = (num) => {
+    return num ? num.toLocaleString() : 0;
+  };
+
   return (
     <div className="container">
       <div className="card">
-        <h2>Upload CSV File</h2>
-        <p style={{ color: '#666', marginBottom: '20px' }}>
+        <h2><Upload size={24} /> Upload CSV File</h2>
+        <p className="text-muted" style={{ marginBottom: '24px' }}>
           Upload a CSV file with product data. The file should contain at least a 'sku' column.
           Optional columns: name, description, price, category.
         </p>
 
         {error && (
           <div className="alert alert-error">
-            <div style={{ marginBottom: '10px' }}>{error}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+              <XCircle size={20} />
+              <span>{error}</span>
+            </div>
             <button
               className="btn btn-secondary"
               onClick={handleRetry}
               style={{ marginTop: '10px' }}
             >
+              <RefreshCw size={18} />
               Retry Upload
             </button>
           </div>
@@ -122,7 +131,10 @@ function UploadPage() {
 
         {!jobId && (
           <div className="form-group">
-            <label htmlFor="file-input">Select CSV File</label>
+            <label htmlFor="file-input">
+              <FileUp size={18} style={{ display: 'inline-block', verticalAlign: 'middle', marginRight: '8px' }} />
+              Select CSV File
+            </label>
             <input
               id="file-input"
               type="file"
@@ -131,8 +143,8 @@ function UploadPage() {
               disabled={uploading}
             />
             {file && (
-              <p className="mt-2" style={{ color: '#666' }}>
-                Selected: {file.name} ({(file.size / 1024).toFixed(2)} KB)
+              <p className="mt-2 text-muted">
+                Selected: <strong>{file.name}</strong> ({(file.size / 1024).toFixed(2)} KB)
               </p>
             )}
           </div>
@@ -144,13 +156,18 @@ function UploadPage() {
             onClick={handleUpload}
             disabled={!file || uploading}
           >
+            <Upload size={18} />
             {uploading ? 'Starting...' : 'Upload and Import'}
           </button>
         )}
 
         {progress && (
           <div style={{ marginTop: '30px' }}>
-            <h3>Import Progress</h3>
+            <h3 style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              {progress.status === 'complete' ? <CheckCircle2 size={24} /> : progress.status === 'failed' ? <XCircle size={24} /> : <Clock size={24} />}
+              Import Progress
+            </h3>
+            
             <div className="progress-bar">
               <div
                 className="progress-fill"
@@ -160,33 +177,76 @@ function UploadPage() {
               </div>
             </div>
 
-            <div style={{ marginTop: '20px' }}>
-              <p style={{ 
-                fontSize: '16px', 
-                color: progress.status === 'complete' ? '#27ae60' : progress.status === 'failed' ? '#e74c3c' : '#3498db',
-                marginBottom: '15px'
-              }}>
-                <strong>{getStatusMessage(progress.status, progress.message)}</strong>
-              </p>
-              
-              {progress.status === 'processing' && (
-                <p><strong>Processed:</strong> {progress.processed}{progress.total ? ` / ${progress.total}` : ''} rows</p>
+            <div style={{ marginTop: '24px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
+              {progress.status === 'processing' && progress.total && (
+                <>
+                  <div className="stat-card">
+                    <div className="stat-card-icon">
+                      <Clock size={24} />
+                    </div>
+                    <div className="stat-card-content">
+                      <h4>Processed</h4>
+                      <p>{formatNumber(progress.processed)} / {formatNumber(progress.total)}</p>
+                    </div>
+                  </div>
+                </>
               )}
               
               {progress.status === 'complete' && (
                 <>
-                  <p><strong>Total Rows:</strong> {progress.total}</p>
-                  <p><strong>Inserted:</strong> {progress.inserted}</p>
-                  <p><strong>Updated:</strong> {progress.updated}</p>
+                  <div className="stat-card">
+                    <div className="stat-card-icon" style={{ background: 'linear-gradient(135deg, #2fb344 0%, #25a335 100%)' }}>
+                      <CheckCircle2 size={24} />
+                    </div>
+                    <div className="stat-card-content">
+                      <h4>Inserted</h4>
+                      <p>{formatNumber(progress.inserted)}</p>
+                    </div>
+                  </div>
+                  
+                  <div className="stat-card">
+                    <div className="stat-card-icon" style={{ background: 'linear-gradient(135deg, #f08c00 0%, #d67800 100%)' }}>
+                      <RefreshCw size={24} />
+                    </div>
+                    <div className="stat-card-content">
+                      <h4>Updated</h4>
+                      <p>{formatNumber(progress.updated)}</p>
+                    </div>
+                  </div>
+                  
+                  <div className="stat-card">
+                    <div className="stat-card-icon">
+                      <FileUp size={24} />
+                    </div>
+                    <div className="stat-card-content">
+                      <h4>Total Rows</h4>
+                      <p>{formatNumber(progress.total)}</p>
+                    </div>
+                  </div>
                 </>
               )}
+            </div>
+
+            <div style={{ marginTop: '20px' }}>
+              <p style={{ 
+                fontSize: '16px', 
+                fontWeight: '600',
+                color: progress.status === 'complete' ? 'var(--color-success)' : progress.status === 'failed' ? 'var(--color-danger)' : 'var(--color-primary)',
+                marginBottom: '12px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}>
+                {progress.status === 'complete' && <CheckCircle2 size={20} />}
+                {progress.status === 'failed' && <XCircle size={20} />}
+                {getStatusMessage(progress.status, progress.message)}
+              </p>
               
               {progress.errors > 0 && (
-                <p style={{ color: '#e74c3c' }}><strong>Errors:</strong> {progress.errors}</p>
-              )}
-              
-              {progress.eta_seconds && progress.status === 'processing' && (
-                <p><strong>Estimated Time:</strong> {formatETA(progress.eta_seconds)}</p>
+                <p className="text-sm" style={{ color: 'var(--color-danger)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <XCircle size={16} />
+                  <strong>Errors:</strong> {formatNumber(progress.errors)} rows skipped
+                </p>
               )}
             </div>
 
@@ -196,22 +256,25 @@ function UploadPage() {
                 onClick={handleReset}
                 style={{ marginTop: '20px' }}
               >
+                <Upload size={18} />
                 Upload Another File
               </button>
             )}
             
             {progress.status === 'failed' && (
-              <div style={{ marginTop: '20px', display: 'flex', gap: '10px' }}>
+              <div style={{ marginTop: '20px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                 <button
                   className="btn btn-primary"
                   onClick={handleRetry}
                 >
+                  <RefreshCw size={18} />
                   Retry Upload
                 </button>
                 <button
                   className="btn btn-secondary"
                   onClick={handleReset}
                 >
+                  <FileUp size={18} />
                   Choose Different File
                 </button>
               </div>
