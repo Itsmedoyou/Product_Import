@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Webhook, Plus, Edit2, Trash2, CheckCircle, XCircle, Send, Zap } from 'lucide-react';
 import { listWebhooks, createWebhook, updateWebhook, deleteWebhook, testWebhook } from './api';
 
 function WebhooksPage() {

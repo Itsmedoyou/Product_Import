@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Package, Plus, Edit2, Trash2, Search, Filter, CheckCircle, XCircle, AlertTriangle } from 'lucide-react';
 import { listProducts, createProduct, updateProduct, deleteProduct, bulkDeleteProducts } from './api';
 
 function ProductsPage() {
