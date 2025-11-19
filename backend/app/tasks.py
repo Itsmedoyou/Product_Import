@@ -45,21 +45,29 @@ def import_csv_task(job_id: str, file_path: str):
             raise ValueError(f"Job {job_id} not found")
         
         job.status = "processing"
-        job.error_message = "Starting import..."
+        job.error_message = "Counting rows in CSV file..."
+        db.commit()
+        
+        total_rows = 0
+        with open(file_path, 'r', encoding='utf-8') as csvfile:
+            reader = csv.DictReader(csvfile)
+            for _ in reader:
+                total_rows += 1
+        
+        job.total_rows = total_rows
+        job.error_message = f"Found {total_rows} rows. Starting import..."
         db.commit()
         
         total_processed = 0
         total_inserted = 0
         total_updated = 0
         total_errors = 0
-        total_rows = 0
         batch = []
         
         with open(file_path, 'r', encoding='utf-8') as csvfile:
             reader = csv.DictReader(csvfile)
             
             for row_num, row in enumerate(reader, start=1):
-                total_rows = row_num
                 
                 if 'sku' not in row or not row['sku']:
                     total_errors += 1
@@ -95,11 +103,11 @@ def import_csv_task(job_id: str, file_path: str):
                     batch = []
                     
                     job.processed_rows = total_processed
-                    job.total_rows = total_rows
                     job.inserted = total_inserted
                     job.updated = total_updated
                     job.errors = total_errors
-                    job.error_message = f'Processing batch... ({total_processed} rows)'
+                    percent = (total_processed / total_rows * 100) if total_rows > 0 else 0
+                    job.error_message = f'Processing... {total_processed:,} / {total_rows:,} rows ({percent:.1f}%)'
                     db.commit()
         
         if batch:
