@@ -66,12 +66,19 @@ def import_csv_task(job_id: str, file_path: str):
                     continue
                 
                 try:
+                    price_str = row.get('price', '').strip() if row.get('price') else ''
+                    price_value = None
+                    if price_str:
+                        price_str = price_str.replace('$', '').replace(',', '').strip()
+                        if price_str:
+                            price_value = Decimal(price_str)
+                    
                     product_data = {
                         'sku': row['sku'].strip(),
                         'sku_lower': row['sku'].strip().lower(),
                         'name': row.get('name', '').strip() if row.get('name') else None,
                         'description': row.get('description', '').strip() if row.get('description') else None,
-                        'price': Decimal(row['price']) if row.get('price') and row['price'].strip() else None,
+                        'price': price_value,
                         'category': row.get('category', '').strip() if row.get('category') else None,
                         'active': True
                     }
