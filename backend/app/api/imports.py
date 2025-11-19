@@ -1,6 +1,5 @@
 import os
 import uuid
-import threading
 from datetime import datetime, timezone
 from fastapi import APIRouter, File, UploadFile, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -51,12 +50,7 @@ async def upload_csv(
         db.commit()
         db.refresh(job)
         
-        thread = threading.Thread(
-            target=import_csv_task,
-            args=(job_id, file_path),
-            daemon=True
-        )
-        thread.start()
+        import_csv_task.delay(job_id, file_path)
         
         return {
             "ok": True,
