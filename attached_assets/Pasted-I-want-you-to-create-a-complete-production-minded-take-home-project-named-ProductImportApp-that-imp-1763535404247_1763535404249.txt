@@ -1,0 +1,199 @@
+I want you to create a complete, production-minded take-home project named ProductImportApp that implements a scalable CSV → PostgreSQL product importer and a minimal product management UI. Build everything in this Replit workspace and make it runnable from the web button so reviewers can test it. Include clear README instructions, sample data, and all code. Do not use any company name in any file, UI, or documentation.
+Below are the exact requirements, architecture constraints, deliverables, and implementation details. Follow them precisely and create files accordingly.
+________________________________________
+Project summary (what to implement)
+•	A web application that allows a user to upload a large CSV (target up to 500,000 rows) of products and imports them into PostgreSQL.
+•	The web UI must show a real-time upload/import progress indicator (SSE or polling).
+•	Duplicates are resolved by SKU, in a case-insensitive manner — imports overwrite existing products matching SKU (case-insensitive).
+•	Products have an active flag (not necessarily supplied by CSV — UI allows toggling).
+•	Product management UI: list products with pagination, filtering (SKU, name, active), create/update/delete, inline edit or modal.
+•	Bulk delete all products from UI with strong confirmation.
+•	Webhook management UI: add/edit/test/delete webhooks (store URL + event types), and send webhook notifications asynchronously on import completion or product create/update.
+•	Use background worker (Celery or Dramatiq) to handle long-running tasks (CSV parsing, bulk DB upserts, webhook notifications).
+•	Provide a public demo URL (use Replit built-in hosting) and a public GitHub repo link (the repository content must be in the workspace and easy to push).
+•	Include ai-tools.md listing AI tools used and example prompts.
+•	Provide docker-compose and/or runnable commands so reviewers can run locally if desired.
+________________________________________
+Required tech stack (use exactly these unless an explicit substitution is necessary)
+•	Backend: FastAPI (ASGI) — write typed endpoints and use Pydantic for request/response models.
+•	ORM: SQLAlchemy (modern style, 1.x or 2.0 API). Use Alembic for migrations (include simple migrations).
+•	Background worker: Celery with Redis as broker + result backend. (If Celery isn't possible in Replit, use Dramatiq + Redis but keep same semantics.)
+•	Database: PostgreSQL (for Replit demo you may use a hosted free Postgres, or use Docker in workspace; still implement full Postgres code).
+•	Frontend: minimal React app (create-react-app or Vite) for UI; plain HTML/JS acceptable for simpler parts but React preferred.
+•	Realtime updates: Server-Sent Events (SSE) endpoint from FastAPI or a simple polling endpoint as fallback.
+•	Storage: Save uploaded CSV to local disk in /tmp/uploads or workspace storage, and support switching to S3 by changing env vars.
+•	Tests: basic unit/integration tests using pytest that validate import logic on a small CSV sample.
+________________________________________
+Functional details (be explicit)
+1.	CSV format expectations
+o	Required column: sku (string)
+o	Optional columns: name, description, price, category
+o	sku comparisons must be case-insensitive. Use a derived column sku_lower = lower(sku) in DB and add a unique index on it.
+2.	Upload flow
+o	Frontend: File chooser with drag-and-drop optional, and "Upload" button.
+o	Backend /api/imports accepts multipart/form-data file upload, immediately stores file to disk, creates an ImportJob DB record with status queued, returns job_id.
+o	Immediately enqueue background worker task (Celery .delay() or .apply_async) with filepath and job_id.
+o	The upload endpoint returns fast (does not wait for processing). Display queued state.
+3.	Background job behavior
+o	Parse CSV in streaming mode (do not load whole file into memory).
+o	Process in batches (configurable BATCH_SIZE, default 2000).
+o	For each batch, perform bulk upsert using INSERT ... ON CONFLICT (sku_lower) DO UPDATE ... or an equivalent efficient method.
+o	After each batch, update progress (processed rows) in Redis and persist some summary to ImportJob table (processed rows, total rows if available, errors).
+o	On completion, mark ImportJob status complete and store counts: processed, inserted, updated, error_count, time_taken.
+o	On fatal error set status = failed and store error message.
+4.	Progress reporting to UI
+o	Expose either:
+	/api/imports/{job_id}/stream SSE endpoint that pushes JSON messages {processed, total, status, message}; OR
+	/api/imports/{job_id}/progress GET endpoint polled every 1–2s by frontend that returns same JSON.
+o	Frontend must show progress bar (percentage), textual stage labels, and last error message if any.
+o	Also display an estimated ETA calculated simply as (total - processed) / processing_rate if total is known.
+5.	Product management
+o	GET /api/products supports query params: q (search name or description), sku, active (true/false), page, size.
+o	Pagination: default page size 25; return total count with results.
+o	POST /api/products create product.
+o	PUT /api/products/{id} update product.
+o	DELETE /api/products/{id} delete product (return 204).
+o	POST /api/products/bulk-delete deletes all products — requires a confirmation field equal to a shown confirmation token (e.g., type the word DELETE ALL or CONFIRM) to proceed.
+6.	Webhooks
+o	DB model: webhooks with id, url, events (array or comma-separated), enabled, last_status_code, last_response_time_ms.
+o	UI to add, edit, delete, enable/disable, and a "Test" button that triggers a webhook with a sample payload and shows the response code + body snippet + time.
+o	Webhook deliveries must be done asynchronously by background worker. On failures retry with exponential backoff (configurable, example: 3 retries).
+7.	Security & validation
+o	Validate file type and limit file size via configuration MAX_UPLOAD_BYTES.
+o	Enforce safe HTTP headers. Implement basic rate limiting for webhook test endpoint (to avoid SSRF abuse).
+o	Sanitize webhook URLs and optionally restrict to http and https only.
+8.	Database schema (minimum)
+o	products table: id, sku, sku_lower, name, description, price (decimal), category, active (boolean default true), created_at, updated_at. Unique index on sku_lower.
+o	import_jobs table: id, job_id (uuid), status, file_path, total_rows (nullable), processed_rows, inserted, updated, errors, error_message, created_at, updated_at.
+o	webhooks table: as above.
+9.	Schema migrations
+o	Add Alembic scripts to create the tables.
+10.	Testing & sample data
+o	Include demo-data/sample_products_5k.csv (5k sample) and demo-data/sample_products_50.csv for quick tests.
+o	Provide a pytest test that runs the import task (in a test DB) using the small sample and asserts correct inserted/updated counts and that SKU case-insensitive behavior holds.
+11.	Deployment on Replit
+o	Provide .replit config and replit.nix or equivalent so the web server runs on Replit's web port.
+o	To run the worker in Replit: provide instructions to start a second process or a secondary Repl (e.g., celery -A app.tasks worker --loglevel=info) — include a Procfile or start_worker.sh.
+o	Use Replit Secrets (environment variables) for:
+	DATABASE_URL (postgres://user:pass@host:port/dbname)
+	REDIS_URL
+	SECRET_KEY
+	S3_BUCKET and S3_* if applicable
+	MAX_UPLOAD_BYTES
+	BATCH_SIZE
+o	Provide a fallback sqlite:// mode for local tests only, but ensure README states Postgres is required for full-scale behavior and upsert semantics.
+12.	Performance & scaling notes to include in README
+o	Explain why streaming + batch upsert is used.
+o	Explain sku_lower unique index and ON CONFLICT upsert.
+o	Note tradeoffs (memory vs CPU, batch size tuning).
+o	Mention how you would scale to > 1M rows (partitioning, COPY with temp table, chunked COPY, parallel workers).
+13.	Deliverables to generate in workspace
+o	Complete backend code under /backend (FastAPI app, tasks, models, migrations, tests).
+o	Complete frontend under /frontend (React app) communicating with backend.
+o	docker-compose.yml (web, worker, redis, postgres) for local deployment.
+o	README.md with clear quick-start and deployment steps.
+o	ai-tools.md documenting AI tools & prompts used.
+o	demo-data/ with sample CSV files.
+o	scripts/ with helper scripts (run migrations, start worker, load sample data).
+o	Procfile, .replit, start.sh, start_worker.sh.
+14.	Commit history & structure
+o	Make purposeful commits during creation (simulate a realistic small commit history). Use messages like:
+	feat: init fastapi project
+	feat: add products model + alembic migration
+	feat: import endpoint + job model
+	feat: celery task streaming import
+	feat: react upload UI + progress
+	chore: docker-compose
+	test: add import task test
+	docs: add README + deployment notes
+o	Ensure code is formatted (black) and linted (flake8 optional).
+15.	Environment, commands & scripts — exact commands for reviewer
+•	Install dependencies
+o	Backend: pip install -r backend/requirements.txt
+o	Frontend: cd frontend && npm install
+•	Run locally with docker-compose
+o	docker-compose up --build
+•	Run backend only (dev)
+o	uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+•	Run worker
+o	celery -A backend.celery_app worker --loglevel=info
+•	Run migrations
+o	alembic upgrade head
+•	Run tests
+o	pytest
+16.	README content (exact sections to include)
+•	Project overview and features
+•	Live demo link (Replit URL)
+•	Quick start (Replit specific + docker compose)
+•	API docs (link to OpenAPI docs served at /docs)
+•	How to run worker and start background tasks
+•	How progress reporting works (SSE vs polling)
+•	How duplicates are handled and DB schema details
+•	Performance notes and how to test at scale
+•	AI tools used and included prompts (ai-tools.md)
+•	Known limitations and future improvements
+17.	Extra polish (required)
+•	Backend should expose OpenAPI (/docs) automatically.
+•	Use meaningful HTTP status codes and consistent JSON responses: {ok: true/false, data: ..., error: ...}.
+•	Add CORS config so frontend can call backend.
+•	Show friendly UI messages for errors and retries.
+•	Provide a short video/gif instructions optional (skip if not possible).
+________________________________________
+Files to create immediately (skeleton)
+Create these files and fill them with working code and documentation:
+/backend
+  /app
+    main.py
+    api/
+      imports.py
+      products.py
+      webhooks.py
+    models.py
+    db.py
+    tasks.py
+    schemas.py
+    celery_app.py
+  requirements.txt
+  alembic/
+    env.py
+    versions/
+      0001_create_tables.py
+  Dockerfile
+
+/frontend
+  package.json
+  src/
+    App.jsx
+    UploadPage.jsx
+    ProductsPage.jsx
+    WebhooksPage.jsx
+    api.js
+
+/docker-compose.yml
+/Procfile
+/.replit
+/README.md
+/ai-tools.md
+/demo-data/sample_products_50.csv
+/demo-data/sample_products_5000.csv
+/scripts/start.sh
+/scripts/start_worker.sh
+/tests/test_import.py
+________________________________________
+Extra instructions & constraints for implementation
+•	The importer must be idempotent: re-uploading the same file should not create duplicates — it should update existing rows.
+•	The SKU uniqueness must be enforced at DB level (unique index on sku_lower) — do not rely only on code deduping.
+•	Avoid single-row INSERT loops. Use batch operations and ON CONFLICT.
+•	Ensure proper error handling in worker tasks: catch exceptions, log them, and mark job failed with message.
+•	Provide a small health-check endpoint /healthz returning {status: "ok"}.
+•	The frontend must handle network errors gracefully (retry UI for short network blips).
+•	For webhook testing UI button: show response status code and first 500 characters of body, response time in ms.
+________________________________________
+Final deliverable checklist to produce in this Replit session
+•	All code files listed above created and runnable.
+•	README with quick-start and Replit run instructions.
+•	Demo Replit web URL (public).
+•	ai-tools.md with prompts used.
+•	demo-data with at least 50-row and 5k-row samples.
+•	At least one pytest test asserting import correctness.
+•	Docker-compose that can spin up web + worker + redis + postgres.
